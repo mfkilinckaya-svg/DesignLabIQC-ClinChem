@@ -1073,7 +1073,7 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, onLotTargets, ser
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-medium uppercase tracking-wide text-slate-600">Single-limit simulation on pooled data</h3>
             <button type="button" onClick={onLotTargets} className="text-sm font-medium text-teal-800 underline hover:text-teal-950">
-              Open Control lot targets for Infinity settings
+              Open Control lot targets for LIS settings
             </button>
           </div>
           <table className="w-full text-sm">
@@ -1116,10 +1116,9 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, onLotTargets, ser
             </tbody>
           </table>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            &ldquo;Now&rdquo; is the target and SD currently entered in the LIS (read from a cobas
-            infinity export, or typed here); the model uses a single 1:{settings.qmMultiplier}s rejection limit, expressed in the
+            &ldquo;Now&rdquo; is the target and SD currently entered in the LIS (imported from a QC export or typed here); the model uses a single 1:{settings.qmMultiplier}s rejection limit, expressed in the
             measured SD. The simulated settings use the pooled lot mean and action limit ÷ {settings.qmMultiplier}.
-            For a specific instrument and lot, use Control lot targets to model the Westgard rules and prepare Infinity entries.
+            For a specific instrument and lot, use Control lot targets to model the Westgard rules and prepare LIS entries.
             {analyte.hasLis && analyte.ready && (
               <>
                 {" "}In the modeled single-limit comparison, the current entries give a combined false alarm probability of {fmt(analyte.combinedLisPfr * 100, 2)}% and
@@ -1266,7 +1265,7 @@ function ResultStrip({ analyte, settings, advanced = false }) {
       {advanced && isFinite(analyte.critPct) && cell("Critical error", `${fmt(analyte.critPct, 2)}%`, "One size for the measurand: TEa − max over levels of (|offset| + z·CV); converted to SD at each level with its own CV")}
       {cell("False rejection", `${fmt(analyte.combinedPfr * 100, 2)}% of ${settings.pfrBudget}%`, "Combined over levels per control event")}
       {cell("Detection", `${fmt(analyte.combinedPed * 100, 1)}% (req. ${req}%)`, "Combined probability of detecting the critical error")}
-      {cell("Simulated target / LIS SD", analyte.levels.map(lisEntry).join("  ·  "), `Pooled target and action limit / ${settings.qmMultiplier} for the single-limit simulation. Use Control lot targets for Infinity entries.`)}
+      {cell("Simulated target / LIS SD", analyte.levels.map(lisEntry).join("  ·  "), `Pooled target and action limit / ${settings.qmMultiplier} for the single-limit simulation. Use Control lot targets for LIS entries.`)}
       {advanced && analyte.hasLis && cell("LIS rule now", `detects ${fmt(analyte.combinedLisPed * 100, 0)}%`, "Detection of the critical error by the target and SD currently in the LIS")}
     </div>
   );
@@ -1908,7 +1907,7 @@ function ModelsPanel({ analyte, settings, series }) {
               </p>
             </div>
           ) : (
-            <p className="mt-3 text-xs text-slate-500">Import results (cobas infinity export with Date and R1 lot columns) for lots, steps and variance components.</p>
+            <p className="mt-3 text-xs text-slate-500">Import QC results with date and reagent-lot columns for lots, steps and variance components.</p>
           )}
         </div>
       )}
@@ -1953,7 +1952,7 @@ function MethodGuide({ settings }) {
       <Section title="What the tool does">
         <p>
           It turns the imprecision your laboratory has measured into a control rule. For each
-          measurand you enter, or import from cobas infinity, the CV, target and analyser offset
+          measurand you enter or import the CV, target and analyser offset
           of each control level, and choose an allowable total error (TEa) source. The tool
           finds the widest action limits that keep false rejection within{" "}
           {settings.pfrBudget}% per control event while catching the smallest error that would
@@ -1964,7 +1963,7 @@ function MethodGuide({ settings }) {
           <li>Choose the strictest TEa source you can defend, and record why.</li>
           <li>Run the rule search; check that combined detection meets the requirement.</li>
           <li>If no source and rule meet it, move to the next source and say so.</li>
-          <li>Use Control lot targets to review and export Infinity settings for a particular instrument and lot.</li>
+          <li>Use Control lot targets to review and export LIS settings for a particular instrument and lot.</li>
         </ol>
       </Section>
 
@@ -2100,8 +2099,8 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
     ? `${fmt(target - 2 * sd, 4)} – ${fmt(target + 2 * sd, 4)}` : "—";
   const exportResults = () => {
     const labels = ["Analyte", "Instrument", "Control", "Control lot", "Last measurement", "Results used",
-      "Observed mean", "Observed sample SD", "Last LIS target", "Last LIS SD", "Target for Infinity",
-      "SD for Infinity", "±2 SD warning range", "Modelled rejection rules", "Warning % per event",
+      "Observed mean", "Observed sample SD", "Last LIS target", "Last LIS SD", "Proposed LIS target",
+      "Proposed LIS SD", "±2 SD warning range", "Modelled rejection rules", "Warning % per event",
       "False rejection % per event"];
     const safe = (label) => /^[=+@\-\t\r]/.test(label) ? "'" + label : label;
     const body = candidates.map((item) => {
@@ -2153,12 +2152,12 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
             <div><dt className="text-sm text-slate-700">At least one ±2 SD exceedance / event</dt><dd className="font-semibold">{pct(rates.warning)}</dd></div>
             <div><dt className="text-sm text-slate-700">Estimated false rejection / event</dt><dd className="text-xl font-semibold text-teal-900">{pct(rates.rejection)}</dd></div>
           </dl>
-        ) : <p className="px-4 pb-3 text-sm text-slate-600">The two-level model needs two selected controls, a measurable sample SD for each lot, and both proposed Infinity settings.</p>}
+        ) : <p className="px-4 pb-3 text-sm text-slate-600">The two-level model needs two selected controls, a measurable sample SD for each lot, and both proposed LIS settings.</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600"><tr>
               {["Control", "Control lot", "Results used", "Observed mean", "Observed sample SD", "Last LIS target / SD",
-                "Target for Infinity", "SD for Infinity", "±2 SD warning range"].map((h) => (
+                "Proposed LIS target", "Proposed LIS SD", "±2 SD warning range"].map((h) => (
                 <th key={h} scope="col" className="whitespace-nowrap px-3 py-2">{h}</th>
               ))}
             </tr></thead>
@@ -2176,10 +2175,10 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
                 <td className="px-3 py-2">{fmt(row.mean, 4)}</td>
                 <td className="px-3 py-2">{fmt(row.sd, 4)}</td>
                 <td className="whitespace-nowrap px-3 py-2">{row.lisTarget ?? "—"} / {row.lisSd ?? "—"}</td>
-                <td className="px-3 py-2"><input type="number" step="any" aria-label={`${row.level} target for Infinity`}
+                <td className="px-3 py-2"><input type="number" step="any" aria-label={`${row.level} proposed LIS target`}
                   value={entry.target} onChange={(e) => update("target", e.target.value)}
                   className="w-24 rounded border border-teal-500 px-2 py-1" /></td>
-                <td className="px-3 py-2"><input type="number" step="any" min="0" aria-label={`${row.level} SD for Infinity`}
+                <td className="px-3 py-2"><input type="number" step="any" min="0" aria-label={`${row.level} Proposed LIS SD`}
                   value={entry.sd} onChange={(e) => update("sd", e.target.value)}
                   className="w-24 rounded border border-teal-500 px-2 py-1" /></td>
                 <td className="whitespace-nowrap px-3 py-2">{range(target, lisSd)}</td>
@@ -2741,7 +2740,7 @@ export default function IqcRuleDesigner() {
               </h1>
             </div>
             <p className="text-sm text-teal-100">
-              Use Control lot targets to prepare Infinity entries and estimate Westgard false rejection.
+              Use Control lot targets to prepare LIS entries and estimate Westgard false rejection.
             </p>
           </div>
         </div>

@@ -80,7 +80,7 @@ To fill a measurand from data, load `tool_import.csv` or a raw cobas infinity ex
 
 To calculate allowable error from biological variation, open **Open EFLM BV** from the analyte card and check the measurand and sample matrix. Enter the published CVI and CVG percentages under **BV inputs**. The optimal, desirable and minimum options then appear in **Allowable total error**. The EFLM link opens a separate tab. Estimates are entered by the user.
 
-**Control lot targets** compares measured means and sample SDs with the last LIS settings by analyte, instrument, control and lot, excluding LIS-rejected results. Enter the proposed **Target for Infinity** and **SD for Infinity** to see the ±2 SD warning ranges and estimated false rejection for 1-3s / 2-2s, with optional R-4s. The two-level model assumes independent normal control distributions fitted to the selected lots. **Export lot CSV** exports the chosen settings and estimates. Re-import results after reopening the page to restore the lot table.
+**Control lot targets** compares measured means and sample SDs with the last LIS settings by analyte, instrument, control and lot, excluding LIS-rejected results. Enter the proposed **Proposed LIS target** and **Proposed LIS SD** to see the ±2 SD warning ranges and estimated false rejection for 1-3s / 2-2s, with optional R-4s. The two-level model assumes independent normal control distributions fitted to the selected lots. **Export lot CSV** exports the chosen settings and estimates. Re-import results after reopening the page to restore the lot table.
 
 ## Verification
 
