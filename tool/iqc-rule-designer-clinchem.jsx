@@ -77,8 +77,11 @@ import {
   RULE_SETS,
 } from "./core.js";
 
-const fmt = (v, d = 2) =>
-  !isFinite(v) ? "—" : v.toFixed(d);
+const fmt = (value, digits = 2) => {
+  const number =
+    typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return Number.isFinite(number) ? number.toFixed(digits) : "—";
+};
 const pct = (v, d = 2) => (!isFinite(v) ? "—" : (v * 100).toFixed(d) + "%");
 
 /* "target ± SD" in the measurand's unit, decimals chosen from the target's size. */
