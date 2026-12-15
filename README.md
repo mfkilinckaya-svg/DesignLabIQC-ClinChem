@@ -20,7 +20,7 @@ The central claim is the same as in the haematology study. Internal quality cont
 
 The live tool includes software updates made after the [archived v1.0 release](https://doi.org/10.5281/zenodo.23886097). The archive remains available for reproducing the manuscript's ten-analyte study. The live version lets readers try the workflow below.
 
-- **Control lot targets.** Import a QC export and select an instrument and control lots. The tool shows observed means and sample SDs next to the last recorded LIS settings. Enter proposed LIS targets and SDs to see the ±2 SD warning ranges and export the selected settings as CSV.
+- **Control lot targets.** Import a QC export and select an instrument and control lots. The tool shows observed means and sample SDs next to the last recorded LIS settings. Enter proposed LIS targets and SDs to see the ±2 SD warning ranges and export the selected settings as CSV or Excel.
 - **Warning and rejection.** The lot view reports ±2 SD exceedance separately from estimated false rejection under 1₃s and 2₂s, with optional R₄s. The estimate assumes two independent normal control levels per event and uses the selected lot data. The pooled single-limit simulation is labelled separately.
 - **Biological variation.** Open the EFLM Biological Variation Database from the analyte card, enter CVI and CVG, and choose the optimal, desirable or minimum allowable-error specification.
 - **Manual rule entry.** Manually entered K values, including K = 2, work in the browser. QC files are processed in the browser.
@@ -93,7 +93,7 @@ To fill a measurand from data, load `tool_import.csv` or a raw cobas infinity ex
 
 To calculate allowable error from biological variation, open **Open EFLM BV** from the analyte card and check the measurand and sample matrix. Enter the published CVI and CVG percentages under **BV inputs**. The optimal, desirable and minimum options then appear in **Allowable total error**. The EFLM link opens a separate tab. Estimates are entered by the user.
 
-**Control lot targets** compares measured means and sample SDs with the last LIS settings by analyte, instrument, control and lot, excluding LIS-rejected results. Enter the proposed **Proposed LIS target** and **Proposed LIS SD** to see the ±2 SD warning ranges and estimated false rejection for 1-3s / 2-2s, with optional R-4s. The two-level model assumes independent normal control distributions fitted to the selected lots. **Export lot CSV** exports the chosen settings and estimates. Re-import results after reopening the page to restore the lot table.
+**Control lot targets** compares measured means and sample SDs with the last LIS settings by analyte, instrument, control and lot, excluding LIS-rejected results. Enter the proposed **Proposed LIS target** and **Proposed LIS SD** to see the ±2 SD warning ranges and estimated false rejection for 1-3s / 2-2s, with optional R-4s. The two-level model assumes independent normal control distributions fitted to the selected lots. **Export lot CSV** exports the chosen settings and estimates. **Export Excel** also includes all imported instrument and lot summaries and notes on interpreting the modeled rates. Re-import results after reopening the page to restore the lot table.
 
 ## Verification
 

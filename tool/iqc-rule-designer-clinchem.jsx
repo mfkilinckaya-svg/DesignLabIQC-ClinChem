@@ -2097,7 +2097,7 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
   }));
   const range = (target, sd) => Number.isFinite(target) && sd > 0
     ? `${fmt(target - 2 * sd, 4)} – ${fmt(target + 2 * sd, 4)}` : "—";
-  const exportResults = () => {
+  const exportResults = (format) => {
     const labels = ["Analyte", "Instrument", "Control", "Control lot", "Last measurement", "Results used",
       "Observed mean", "Observed sample SD", "Last LIS target", "Last LIS SD", "Proposed LIS target",
       "Proposed LIS SD", "±2 SD warning range", "Modelled rejection rules", "Warning % per event",
@@ -2112,6 +2112,32 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
         range(target, lisSd), rule, rates ? 100 * rates.warning : null, rates ? 100 * rates.rejection : null];
     });
     const sheet = XLSX.utils.aoa_to_sheet([labels, ...body]);
+    if (format === "xlsx") {
+      const book = XLSX.utils.book_new();
+      sheet["!cols"] = [19, 35, 16, 15, 19, 13, 17, 22, 16, 15, 21, 17, 23, 25, 22, 28]
+        .map((wch) => ({ wch }));
+      const summaries = rows.map((row) => [
+        row.analyte, row.instrument, row.level, row.lot, lotDate(row.lastDate), row.n,
+        row.mean, Number.isFinite(row.sd) ? row.sd : null, row.lisTarget, row.lisSd,
+      ]);
+      const lotSheet = XLSX.utils.aoa_to_sheet([labels.slice(0, 10), ...summaries]);
+      lotSheet["!cols"] = sheet["!cols"].slice(0, 10);
+      const notes = XLSX.utils.aoa_to_sheet([
+        ["Item", "Meaning"],
+        ["LIS settings", "The chosen values and modeled rates are a snapshot of the selected instrument and lots."],
+        ["Lot summaries", "All instrument and lot summaries from the current import session. LIS-rejected results are excluded."],
+        ["±2 SD exceedance", "Probability that at least one control crosses its warning line in a stable event."],
+        ["False rejection", "Probability that the selected Westgard rules reject a stable event."],
+        ["Model", "Two independent normal control levels fitted to the selected lot data. R-4s applies within an event."],
+        ["Updates", "Change settings in the browser and export again to update the modeled rates."],
+      ]);
+      notes["!cols"] = [{ wch: 24 }, { wch: 109 }];
+      XLSX.utils.book_append_sheet(book, sheet, "LIS settings");
+      XLSX.utils.book_append_sheet(book, lotSheet, "Lot summaries");
+      XLSX.utils.book_append_sheet(book, notes, "Notes");
+      XLSX.writeFile(book, "iqc-control-lot-targets-and-sd.xlsx");
+      return;
+    }
     const blob = new Blob(["\uFEFF", XLSX.utils.sheet_to_csv(sheet)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2126,8 +2152,10 @@ function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
         <h2 className="mr-auto font-semibold">Control lot targets and SD</h2>
         <span role="status" className="text-xs text-slate-600">{status}</span>
         <button type="button" onClick={onImport} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Import results</button>
-        <button type="button" onClick={exportResults} disabled={!candidates.length}
-          className="rounded bg-teal-800 px-3 py-1.5 text-sm text-white disabled:opacity-50">Export lot CSV</button>
+        <button type="button" onClick={() => exportResults("csv")} disabled={!candidates.length}
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-50">Export lot CSV</button>
+        <button type="button" onClick={() => exportResults("xlsx")} disabled={!candidates.length}
+          className="rounded bg-teal-800 px-3 py-1.5 text-sm text-white disabled:opacity-50">Export Excel</button>
       </div>
       {!group ? <p className="p-4 text-sm text-slate-600">Import a QC export with instrument and control lot columns.</p> : <>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 text-sm">
