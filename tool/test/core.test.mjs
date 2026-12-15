@@ -51,6 +51,8 @@ test("Fraser 1997 tiers from CVI/CVG", () => {
   rec("BV tiers", "Creatinine desirable TEa (CVI 4.4, CVG 16.1)", C.bvTea(4.4, 16.1, des), 7.80, 0.01, "Fraser 1997 formula");
   near(C.bvTea(0.5, 0.7, opt), 1.65 * 0.25 * 0.5 + 0.125 * Math.sqrt(0.25 + 0.49), 1e-9, "sodium optimal");
   assert.ok(Number.isNaN(C.bvTea("", 1, des)), "missing CVI → NaN");
+  assert.ok(Number.isNaN(C.bvTea(19.5, "", des)), "missing CVG → NaN");
+  assert.ok(Number.isFinite(C.bvTea(19.5, 0, des)), "explicit zero CVG is valid");
 });
 
 /* ---------- 3. Sigma, critical error, rules: tool vs Python ---------- */

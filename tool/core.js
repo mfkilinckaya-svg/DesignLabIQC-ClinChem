@@ -108,8 +108,9 @@ export const BV_TIERS = [
 ];
 
 export function bvTea(cvi, cvg, tier) {
+  if (cvg == null || String(cvg).trim() === "") return NaN;
   const i = Number(cvi), g = Number(cvg);
-  if (!(i > 0) || !(g >= 0)) return NaN;
+  if (!Number.isFinite(i) || !Number.isFinite(g) || !(i > 0) || !(g >= 0)) return NaN;
   return 1.65 * tier.kI * i + tier.kB * Math.sqrt(i * i + g * g);
 }
 

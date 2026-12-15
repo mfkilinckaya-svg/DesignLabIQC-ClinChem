@@ -1,7 +1,5 @@
 # Clinical chemistry and immunochemistry IQC rule design from laboratory imprecision
 
-**Live tool:** [Open DesignLabIQC-ClinChem](https://mfkilinckaya-svg.github.io/DesignLabIQC-ClinChem/)
-
 Data, code and tool for the manuscript
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23886097.svg)](https://doi.org/10.5281/zenodo.23886097)
@@ -79,6 +77,8 @@ Open `tool/iqc-rule-designer-clinchem.html` in a browser. It has three layers:
 3. **Settings** (collapsed by default), **Maker ranges** and **Method and references**. Verification of the calculations is kept outside the tool: see below and `docs/VALIDATION.md`.
 
 To fill a measurand from data, load `tool_import.csv` or a raw cobas infinity export with **Import results**: each level's CV becomes the pooled within-lot CV of the worst analyser, the target the pooled lot mean, the offset the largest analyser deviation. Work is saved in the browser on that device only.
+
+To calculate allowable error from biological variation, open **Open EFLM BV** from the analyte card and check the measurand and sample matrix. Enter the published CVI and CVG percentages under **BV inputs**. The optimal, desirable and minimum options then appear in **Allowable total error**. The EFLM link opens a separate tab. Estimates are entered by the user.
 
 ## Verification
 

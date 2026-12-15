@@ -502,6 +502,24 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
   const [view, setView] = useState("rule");
   const [strategy, setStrategy] = useState("balanced");
   const [suggestion, setSuggestion] = useState(null);
+  const [showBv, setShowBv] = useState(false);
+  const sources = teaOptionsFor(analyte);
+  const selectedSource = sources.find((source) => source.label === analyte.teaSource);
+  const directBilirubin = /^(s[ -]*bili[ -]*d|direct bilirubin|conjugated bilirubin|bilirubin[ -]+conjugated(?: \(direct\))?)$/i
+    .test(analyte.name.trim());
+  const eflmUrl = directBilirubin
+    ? "https://biologicalvariation.eu/api/search/by_id?query=230"
+    : "https://biologicalvariation.eu/meta_calculations";
+
+  const setBv = (field, value) => {
+    const next = { ...analyte, bv: { ...analyte.bv, [field]: value } };
+    if (selectedSource?.computed) {
+      const replacement = teaOptionsFor(next).find((source) => source.label === analyte.teaSource);
+      next.teaSource = replacement?.label ?? "Custom";
+      next.tea = replacement?.value ?? "";
+    }
+    onChange(next);
+  };
 
   const setLevel = (id, patch) =>
     onChange({
@@ -556,7 +574,7 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
           <select
             value={analyte.teaSource}
             onChange={(e) => {
-              const opt = teaOptionsFor(analyte).find((o) => o.label === e.target.value);
+              const opt = sources.find((o) => o.label === e.target.value);
               onChange({
                 ...analyte,
                 teaSource: e.target.value,
@@ -565,7 +583,7 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
             }}
             className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
           >
-            {teaOptionsFor(analyte).map((o) => (
+            {sources.map((o) => (
               <option key={o.label} value={o.label}>
                 {o.label}
                 {o.computed ? ` (${fmt(o.value, 1)}%)` : ""}
@@ -575,8 +593,8 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
           </select>
           <NumberCell
             value={
-              teaOptionsFor(analyte).some((o) => o.computed && o.label === analyte.teaSource)
-                ? Number(effectiveTea(analyte).toFixed(2))
+              selectedSource?.computed
+                ? Number(selectedSource.value.toFixed(2))
                 : analyte.tea
             }
             onChange={(v) => onChange({ ...analyte, tea: v, teaSource: "Custom" })}
@@ -585,25 +603,39 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
           <span className="font-mono text-sm text-slate-500">%</span>
         </label>
 
-        {advanced && <label
-          className="flex items-center gap-2 text-sm text-slate-600"
-          title="Within-subject (CVI) and between-subject (CVG) biological variation, from the EFLM database. Fill both and the optimal, desirable and minimum tiers appear as sources."
-        >
-          BV
-          <span className="text-xs text-slate-500">CV<sub>I</sub></span>
-          <NumberCell
-            value={(analyte.bv && analyte.bv.cvi) ?? ""}
-            onChange={(v) => onChange({ ...analyte, bv: { ...(analyte.bv || {}), cvi: v } })}
-            width="w-14"
-          />
-          <span className="text-xs text-slate-500">CV<sub>G</sub></span>
-          <NumberCell
-            value={(analyte.bv && analyte.bv.cvg) ?? ""}
-            onChange={(v) => onChange({ ...analyte, bv: { ...(analyte.bv || {}), cvg: v } })}
-            width="w-14"
-          />
-          <span className="font-mono text-sm text-slate-500">%</span>
-        </label>}
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a
+            href={eflmUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-teal-800 underline hover:text-teal-950"
+            title={directBilirubin ? "Direct bilirubin in the EFLM database" : "Browse EFLM biological variation estimates"}
+          >
+            Open EFLM BV
+          </a>
+          <button
+            type="button"
+            aria-expanded={advanced || showBv}
+            onClick={() => setShowBv((open) => !open)}
+            hidden={advanced}
+            className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+          >
+            BV inputs
+          </button>
+        </div>
+
+        {(advanced || showBv) && (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+            <label className="flex items-center gap-1.5">
+              CVᵢ (%)
+              <NumberCell value={analyte.bv?.cvi ?? ""} onChange={(v) => setBv("cvi", v)} width="w-16" min="0" />
+            </label>
+            <label className="flex items-center gap-1.5">
+              CVɢ (%)
+              <NumberCell value={analyte.bv?.cvg ?? ""} onChange={(v) => setBv("cvg", v)} width="w-16" min="0" />
+            </label>
+          </div>
+        )}
 
         <div className="ml-auto flex items-center gap-2">
           {(() => {
