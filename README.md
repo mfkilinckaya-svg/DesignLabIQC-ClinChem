@@ -1,5 +1,7 @@
 # Clinical chemistry and immunochemistry IQC rule design from laboratory imprecision
 
+**Live tool:** [Open DesignLabIQC-ClinChem](https://mfkilinckaya-svg.github.io/DesignLabIQC-ClinChem/)
+
 Data, code and tool for the manuscript
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23886097.svg)](https://doi.org/10.5281/zenodo.23886097)
@@ -13,6 +15,17 @@ The method and the calculation engine are the same. What changes is the platform
 The central claim is the same as in the haematology study. Internal quality control rules should be derived from the imprecision a laboratory actually measures, with the target taken from its own pooled analyser mean, not from assigned ranges. For several analytes, whether a rule looks attainable at all depends more on the chosen allowable-error source than on the analyser.
 
 **Status:** data collection, allowable-error sources and rule selection for the ten-analyte panel are complete (October 2026). Retrospective false-rejection analysis and the manuscript follow.
+
+## Live tool updates for reviewers
+
+The live tool includes software updates made after the [archived v1.0 release](https://doi.org/10.5281/zenodo.23886097). The archive remains available for reproducing the manuscript's ten-analyte study. The live version lets readers try the workflow below.
+
+- **Control lot targets.** Import a QC export and select an instrument and control lots. The tool shows observed means and sample SDs next to the last recorded LIS settings. Enter proposed LIS targets and SDs to see the ±2 SD warning ranges and export the selected settings as CSV.
+- **Warning and rejection.** The lot view reports ±2 SD exceedance separately from estimated false rejection under 1₃s and 2₂s, with optional R₄s. The estimate assumes two independent normal control levels per event and uses the selected lot data. The pooled single-limit simulation is labelled separately.
+- **Biological variation.** Open the EFLM Biological Variation Database from the analyte card, enter CVI and CVG, and choose the optimal, desirable or minimum allowable-error specification.
+- **Manual rule entry.** Manually entered K values, including K = 2, work in the browser. QC files are processed in the browser.
+
+The calculation suite has 23 tests. Browser checks covered QC import, manual K entry, lot selection, the Westgard comparison and CSV export.
 
 ## Setting
 
