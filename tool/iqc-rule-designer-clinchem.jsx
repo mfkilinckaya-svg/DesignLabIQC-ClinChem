@@ -499,7 +499,7 @@ function SourceEditor({ analyte, onChange }) {
   );
 }
 
-function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced = false }) {
+function AnalytePanel({ analyte, settings, onChange, onRemove, onLotTargets, series, advanced = false }) {
   const [chart, setChart] = useState("power");
   const [view, setView] = useState("rule");
   const [strategy, setStrategy] = useState("balanced");
@@ -686,7 +686,7 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
       <ResultStrip analyte={analyte} settings={settings} advanced={advanced} />
 
       <nav className="flex gap-5 border-b border-slate-200 px-4" aria-label="Analyte sections">
-        {[["rule", "Rule"], ["sources", "Allowable error sources"], ["lis", "LIS and limits"], ...(advanced ? [["monitor", "Monitoring"]] : [])].map(([id, label]) => (
+        {[["rule", "Rule"], ["sources", "Allowable error sources"], ["lis", "Single-limit comparison"], ...(advanced ? [["monitor", "Monitoring"]] : [])].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setView(id)}
             className={`-mb-px border-b-2 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${view === id ? "border-teal-700 font-medium text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
             {label}
@@ -809,7 +809,7 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
                 <th className="py-2 pr-3 text-right font-medium">Detection</th>
                 {advanced && <th className="py-2 pr-3 text-right font-medium">Action limit</th>}
                 <th className="py-2 pr-3 text-right font-medium">Accepted range</th>
-                <th className="py-2 pr-3 text-right font-medium" title="Action limit ÷ the LIS rule width, so that the LIS rule reproduces the derived limit">SD for LIS</th>
+                <th className="py-2 pr-3 text-right font-medium" title="Action limit ÷ LIS rule width in the single-limit simulation">Simulated LIS SD</th>
                 {advanced && <th className="py-2 pr-3 text-right font-medium">
                   Maker range
                 </th>}
@@ -1070,9 +1070,12 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
         })()}
 
         <div className="mt-4 border border-slate-200 bg-white px-3 py-2.5">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-            What to enter in the LIS — now and recommended
-          </p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-slate-600">Single-limit simulation on pooled data</h3>
+            <button type="button" onClick={onLotTargets} className="text-sm font-medium text-teal-800 underline hover:text-teal-950">
+              Open Control lot targets for Infinity settings
+            </button>
+          </div>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500">
@@ -1080,10 +1083,10 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
                 <th className="py-1 pr-3 text-right font-medium">Target now</th>
                 <th className="py-1 pr-3 text-right font-medium">SD now</th>
                 <th className="py-1 pr-3 text-right font-medium">Rule now (K)</th>
-                <th className="py-1 pr-3 text-right font-medium">False alarm now</th>
+                <th className="py-1 pr-3 text-right font-medium">Modeled false alarm now</th>
                 <th className="py-1 pr-3 text-right font-medium">Detection now</th>
-                <th className="py-1 pr-3 text-right font-medium">Target recommended</th>
-                <th className="py-1 pr-3 text-right font-medium">SD recommended</th>
+                <th className="py-1 pr-3 text-right font-medium">Pooled target</th>
+                <th className="py-1 pr-3 text-right font-medium">Simulated LIS SD</th>
                 <th className="py-1 pr-3 text-right font-medium">SD change</th>
                 <th className="py-1 pr-3 text-right font-medium">Target shift (SD)</th>
               </tr>
@@ -1115,13 +1118,12 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
             &ldquo;Now&rdquo; is the target and SD currently entered in the LIS (read from a cobas
             infinity export, or typed here); the model uses a single 1:{settings.qmMultiplier}s rejection limit, expressed in the
-            measured SD. &ldquo;Recommended&rdquo; is the pooled lot mean as target and the action
-            limit ÷ {settings.qmMultiplier} as SD, so that the same 1:{settings.qmMultiplier}s rule reproduces the derived
-            limit. Target shift is how far the recommended target moves from the current one, in measured SD.
+            measured SD. The simulated settings use the pooled lot mean and action limit ÷ {settings.qmMultiplier}.
+            For a specific instrument and lot, use Control lot targets to model the Westgard rules and prepare Infinity entries.
             {analyte.hasLis && analyte.ready && (
               <>
                 {" "}In the modeled single-limit comparison, the current entries give a combined false alarm probability of {fmt(analyte.combinedLisPfr * 100, 2)}% and
-                detection {fmt(analyte.combinedLisPed * 100, 1)}%; with the recommended entries{" "}
+                detection {fmt(analyte.combinedLisPed * 100, 1)}%; with the simulated entries{" "}
                 {fmt(analyte.combinedPfr * 100, 2)}% and {fmt(analyte.combinedPed * 100, 1)}%.
               </>
             )}
@@ -1264,7 +1266,7 @@ function ResultStrip({ analyte, settings, advanced = false }) {
       {advanced && isFinite(analyte.critPct) && cell("Critical error", `${fmt(analyte.critPct, 2)}%`, "One size for the measurand: TEa − max over levels of (|offset| + z·CV); converted to SD at each level with its own CV")}
       {cell("False rejection", `${fmt(analyte.combinedPfr * 100, 2)}% of ${settings.pfrBudget}%`, "Combined over levels per control event")}
       {cell("Detection", `${fmt(analyte.combinedPed * 100, 1)}% (req. ${req}%)`, "Combined probability of detecting the critical error")}
-      {cell("LIS target / SD to enter", analyte.levels.map(lisEntry).join("  ·  "), `Target = lot mean; SD = action limit / ${settings.qmMultiplier} so that the LIS ${settings.qmMultiplier} SD rule reproduces the derived limit`)}
+      {cell("Simulated target / LIS SD", analyte.levels.map(lisEntry).join("  ·  "), `Pooled target and action limit / ${settings.qmMultiplier} for the single-limit simulation. Use Control lot targets for Infinity entries.`)}
       {advanced && analyte.hasLis && cell("LIS rule now", `detects ${fmt(analyte.combinedLisPed * 100, 0)}%`, "Detection of the critical error by the target and SD currently in the LIS")}
     </div>
   );
@@ -1955,14 +1957,14 @@ function MethodGuide({ settings }) {
           of each control level, and choose an allowable total error (TEa) source. The tool
           finds the widest action limits that keep false rejection within{" "}
           {settings.pfrBudget}% per control event while catching the smallest error that would
-          make results clinically wrong, and tells you which SD to enter in the LIS.
+          make results clinically wrong, and estimates performance in the single-limit simulation.
         </p>
         <ol className="ml-4 list-decimal space-y-1.5 marker:text-slate-400">
           <li>Enter or import the CV, target and offset of each level (worst analyser, within-lot).</li>
           <li>Choose the strictest TEa source you can defend, and record why.</li>
           <li>Run the rule search; check that combined detection meets the requirement.</li>
           <li>If no source and rule meet it, move to the next source and say so.</li>
-          <li>Export, get the change authorised, then enter the SD in the LIS.</li>
+          <li>Use Control lot targets to review and export Infinity settings for a particular instrument and lot.</li>
         </ol>
       </Section>
 
@@ -1976,7 +1978,7 @@ function MethodGuide({ settings }) {
           <br />
           combined = 1 − Π (1 − p) over levels, for false rejection and for detection
           <br />
-          SD to enter in the LIS = action limit ÷ {settings.qmMultiplier}
+          Simulated LIS SD = action limit ÷ {settings.qmMultiplier}
         </Formula>
         <p>
           A systematic error has one size, so it is sized once per measurand in per cent and
@@ -2061,7 +2063,7 @@ const STORE_KEY = "designlabiqc-clinchem-v4";
 
 const lotDate = (value) => value ? new Date(value).toISOString().slice(0, 10) : "";
 
-function ControlLotTargets({ series, onImport, status }) {
+function ControlLotTargets({ series, onImport, status, preferredAnalyte }) {
   const rows = useMemo(() => summarizeControlLots(series), [series]);
   const [selection, setSelection] = useState(null);
   const [lotSelection, setLotSelection] = useState({});
@@ -2069,7 +2071,8 @@ function ControlLotTargets({ series, onImport, status }) {
   const [includeR4s, setIncludeR4s] = useState(false);
   const groupOf = (r) => JSON.stringify([r.analyte, r.instrument]);
   const groups = [...new Set(rows.map(groupOf))];
-  const group = groups.includes(selection) ? selection : groups[0];
+  const group = groups.includes(selection) ? selection
+    : groups.find((id) => JSON.parse(id)[0] === preferredAnalyte) ?? groups[0];
   const inGroup = rows.filter((r) => groupOf(r) === group);
   const controls = [...new Set(inGroup.map((r) => r.level))];
   const candidates = controls.map((level) => {
@@ -2184,11 +2187,13 @@ function ControlLotTargets({ series, onImport, status }) {
             })}</tbody>
           </table>
         </div>
-        <p className="px-4 py-3 text-sm text-slate-600">
-          Observed means and sample SDs use imported results after excluding LIS-rejected rows. The model assumes two independent normally distributed
-          levels per event, using the selected lot observations. 1₂s is a warning. 2₂s checks both levels in one event and a level across consecutive events.
-          R₄s is applied only within one event.
-        </p>
+        <div className="space-y-1.5 px-4 py-3 text-sm text-slate-600">
+          <p><strong>±2 SD exceedance</strong> estimates how often at least one control crosses its warning line while the process is stable.</p>
+          <p><strong>False rejection</strong> estimates how often the selected Westgard rules reject a stable QC event. The 1₂s warning alone does not count as a rejection.</p>
+          <p>The model uses the selected instrument and control lots, with two independent normally distributed levels per event.
+            LIS-rejected observations are excluded from the fitted means and SDs. 2₂s is evaluated in one event and across consecutive events.
+            R₄s applies within one event only.</p>
+        </div>
       </>}
     </section>
   );
@@ -2203,7 +2208,7 @@ function OverviewTable({ computed, panels, settings, onOpen }) {
         <table className="w-full min-w-max border-collapse">
           <thead>
             <tr className="border-b border-slate-300">
-              {th("Analyte")}{th("Allowable error", "Adopted source and limit")}{th("Sigma L1 / L2")}{th("Crit. error %", "One size for the measurand, TEa − max(|offset| + z·CV)")}{th("K L1 / L2", "Rejection limit per level, observed SD")}{th("False rej.", "Combined per control event")}{th("Detection", "Combined probability of detecting the critical error, and the requirement")}{th("LIS target ± SD to enter")}{th("Status")}
+              {th("Analyte")}{th("Allowable error", "Adopted source and limit")}{th("Sigma L1 / L2")}{th("Crit. error %", "One size for the measurand, TEa − max(|offset| + z·CV)")}{th("K L1 / L2", "Rejection limit per level, observed SD")}{th("Modeled false rej.", "Combined per control event in the single-limit simulation")}{th("Detection", "Combined probability of detecting the critical error, and the requirement")}{th("Simulated target ± LIS SD")}{th("Status")}
             </tr>
           </thead>
           <tbody>
@@ -2736,7 +2741,7 @@ export default function IqcRuleDesigner() {
               </h1>
             </div>
             <p className="text-sm text-teal-100">
-              Import results, read off the rule, enter the target and SD it gives into the LIS.
+              Use Control lot targets to prepare Infinity entries and estimate Westgard false rejection.
             </p>
           </div>
         </div>
@@ -2776,7 +2781,9 @@ export default function IqcRuleDesigner() {
         </nav>
 
         {tab === "method" && <MethodGuide settings={settings} />}
-        {tab === "lots" && <ControlLotTargets series={series} status={status} onImport={() => fileInput.current?.click()} />}
+        {tab === "lots" && <ControlLotTargets series={series} status={status}
+          preferredAnalyte={computed.find((a) => a.id === selectedId)?.name}
+          onImport={() => fileInput.current?.click()} />}
 
         {(tab === "design" || tab === "overview") && (
           <>
@@ -2973,6 +2980,7 @@ export default function IqcRuleDesigner() {
                     settings={settings}
                     advanced={advanced}
                     series={series[a.name]}
+                    onLotTargets={() => { setSelectedId(a.id); setTab("lots"); }}
                     onChange={(next) =>
                       updateAnalyte(a.id, {
                         ...next,
