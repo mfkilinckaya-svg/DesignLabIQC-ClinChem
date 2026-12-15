@@ -652,6 +652,54 @@ export function effectiveTea(analyte) {
   return opt ? opt.value : analyte.tea === "" || analyte.tea == null || !(t > 0) ? NaN : t;
 }
 
+export function summarizeControlLots(series) {
+  const rows = [];
+  for (const [analyte, levels] of Object.entries(series)) {
+    for (const [level, instruments] of Object.entries(levels)) {
+      for (const [instrument, lots] of Object.entries(instruments)) {
+        if (instrument === "—") continue;
+        for (const [lot, points] of Object.entries(lots)) {
+          if (lot === "—" || !points.length) continue;
+          const n = points.length;
+          const mean = points.reduce((sum, point) => sum + point.v, 0) / n;
+          const sd = n > 1 ? Math.sqrt(points.reduce((sum, point) => sum + (point.v - mean) ** 2, 0) / (n - 1)) : NaN;
+          const settings = points.findLast((point) => point.target > 0 && point.lisSd > 0);
+          const lastDate = points.findLast((point) => point.dated)?.t;
+          rows.push({ analyte, level: points[0].control || level, instrument, lot, n, mean, sd,
+            lisTarget: settings?.target, lisSd: settings?.lisSd, lastDate });
+        }
+      }
+    }
+  }
+  return rows.sort((a, b) => a.analyte.localeCompare(b.analyte)
+    || a.instrument.localeCompare(b.instrument) || a.level.localeCompare(b.level)
+    || (b.lastDate ?? 0) - (a.lastDate ?? 0) || a.lot.localeCompare(b.lot));
+}
+
+/* Probability per event with two independently distributed control levels.
+   Prior results are drawn from the same in-control distributions. */
+export function lotRuleProbabilities(levels, includeR4s) {
+  if (levels.length !== 2 || levels.some(({ mean, sd, target, lisSd }) =>
+    ![mean, sd, target, lisSd].every(Number.isFinite) || sd <= 0 || lisSd <= 0)) return null;
+  const tails = levels.map(({ mean, sd, target, lisSd }) => {
+    const z = (k) => (target + k * lisSd - mean) / sd;
+    const low = normCdf(z(-2)), high = normSf(z(2));
+    return { low, high, within3: [Math.max(0, low - normCdf(z(-3))),
+      Math.max(0, 1 - low - high), Math.max(0, high - normSf(z(3)))] };
+  });
+  let kept = 0;
+  for (const left of [0, 1, 2]) {
+    for (const right of [0, 1, 2]) {
+      if (left !== 1 && right !== 1 && (left === right || includeR4s)) continue;
+      const previousOk = [left, right].reduce((p, bin, i) =>
+        p * (bin === 0 ? 1 - tails[i].low : bin === 2 ? 1 - tails[i].high : 1), 1);
+      kept += tails[0].within3[left] * tails[1].within3[right] * previousOk;
+    }
+  }
+  return { warning: combine(tails.map(({ low, high }) => low + high)),
+    rejection: Math.max(0, Math.min(1, 1 - kept)) };
+}
+
 /** What still has to be entered before an analyte can be judged. */
 export function missingInputs(analyte) {
   const miss = [];

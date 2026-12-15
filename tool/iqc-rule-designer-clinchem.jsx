@@ -55,6 +55,8 @@ import {
   criticalShiftFor,
   computeLevel,
   effectiveTea,
+  summarizeControlLots,
+  lotRuleProbabilities,
   missingInputs,
   computeAnalyte,
   K_GRID,
@@ -1112,13 +1114,13 @@ function AnalytePanel({ analyte, settings, onChange, onRemove, series, advanced 
           </table>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
             &ldquo;Now&rdquo; is the target and SD currently entered in the LIS (read from a cobas
-            infinity export, or typed here); its rule is taken as 1:3s on that SD and expressed in the
+            infinity export, or typed here); the model uses a single 1:{settings.qmMultiplier}s rejection limit, expressed in the
             measured SD. &ldquo;Recommended&rdquo; is the pooled lot mean as target and the action
-            limit ÷ {settings.qmMultiplier} as SD, so that the same 1:3s rule reproduces the derived
+            limit ÷ {settings.qmMultiplier} as SD, so that the same 1:{settings.qmMultiplier}s rule reproduces the derived
             limit. Target shift is how far the recommended target moves from the current one, in measured SD.
             {analyte.hasLis && analyte.ready && (
               <>
-                {" "}With the current entries the combined false alarm is {fmt(analyte.combinedLisPfr * 100, 2)}% and
+                {" "}In the modeled single-limit comparison, the current entries give a combined false alarm probability of {fmt(analyte.combinedLisPfr * 100, 2)}% and
                 detection {fmt(analyte.combinedLisPed * 100, 1)}%; with the recommended entries{" "}
                 {fmt(analyte.combinedPfr * 100, 2)}% and {fmt(analyte.combinedPed * 100, 1)}%.
               </>
@@ -2057,7 +2059,141 @@ function MethodGuide({ settings }) {
 
 const STORE_KEY = "designlabiqc-clinchem-v4";
 
-/* Layer 1: the whole panel on one screen. One row per analyte; click to open. */
+const lotDate = (value) => value ? new Date(value).toISOString().slice(0, 10) : "";
+
+function ControlLotTargets({ series, onImport, status }) {
+  const rows = useMemo(() => summarizeControlLots(series), [series]);
+  const [selection, setSelection] = useState(null);
+  const [lotSelection, setLotSelection] = useState({});
+  const [entries, setEntries] = useState({});
+  const [includeR4s, setIncludeR4s] = useState(false);
+  const groupOf = (r) => JSON.stringify([r.analyte, r.instrument]);
+  const groups = [...new Set(rows.map(groupOf))];
+  const group = groups.includes(selection) ? selection : groups[0];
+  const inGroup = rows.filter((r) => groupOf(r) === group);
+  const controls = [...new Set(inGroup.map((r) => r.level))];
+  const candidates = controls.map((level) => {
+    const lots = inGroup.filter((r) => r.level === level);
+    const key = JSON.stringify([group, level]);
+    const row = lots.find((r) => r.lot === lotSelection[key]) ?? lots[0];
+    const entryKey = JSON.stringify([key, row.lot]);
+    const entry = entries[entryKey] ?? { target: row.lisTarget ?? "", sd: row.lisSd ?? "" };
+    const update = (field, value) => setEntries((prev) => ({ ...prev, [entryKey]: { ...entry, [field]: value } }));
+    return { key, entryKey, row, lots, entry, update };
+  });
+  const numbers = ({ entry, row }) => ({ mean: row.mean, sd: row.sd,
+    target: entry.target === "" ? NaN : Number(entry.target),
+    lisSd: entry.sd === "" ? NaN : Number(entry.sd) });
+  const rates = lotRuleProbabilities(candidates.map(numbers), includeR4s);
+  const rule = includeR4s ? "1-3s / 2-2s / R-4s" : "1-3s / 2-2s";
+  const useValues = (observed) => setEntries((prev) => ({
+    ...prev,
+    ...Object.fromEntries(candidates.map(({ entryKey, row }) => [entryKey, {
+      target: observed ? Number(row.mean.toPrecision(6)) : row.lisTarget ?? "",
+      sd: observed ? Number(row.sd.toPrecision(6)) : row.lisSd ?? "",
+    }])),
+  }));
+  const range = (target, sd) => Number.isFinite(target) && sd > 0
+    ? `${fmt(target - 2 * sd, 4)} – ${fmt(target + 2 * sd, 4)}` : "—";
+  const exportResults = () => {
+    const labels = ["Analyte", "Instrument", "Control", "Control lot", "Last measurement", "Results used",
+      "Observed mean", "Observed sample SD", "Last LIS target", "Last LIS SD", "Target for Infinity",
+      "SD for Infinity", "±2 SD warning range", "Modelled rejection rules", "Warning % per event",
+      "False rejection % per event"];
+    const safe = (label) => /^[=+@\-\t\r]/.test(label) ? "'" + label : label;
+    const body = candidates.map((item) => {
+      const { row } = item;
+      const { target, lisSd } = numbers(item);
+      return [...[row.analyte, row.instrument, row.level, row.lot].map(safe), lotDate(row.lastDate),
+        row.n, row.mean, Number.isFinite(row.sd) ? row.sd : null, row.lisTarget, row.lisSd,
+        Number.isFinite(target) ? target : null, Number.isFinite(lisSd) ? lisSd : null,
+        range(target, lisSd), rule, rates ? 100 * rates.warning : null, rates ? 100 * rates.rejection : null];
+    });
+    const sheet = XLSX.utils.aoa_to_sheet([labels, ...body]);
+    const blob = new Blob(["\uFEFF", XLSX.utils.sheet_to_csv(sheet)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "iqc-control-lot-targets-and-sd.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <section className="rounded-md border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
+        <h2 className="mr-auto font-semibold">Control lot targets and SD</h2>
+        <span role="status" className="text-xs text-slate-600">{status}</span>
+        <button type="button" onClick={onImport} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Import results</button>
+        <button type="button" onClick={exportResults} disabled={!candidates.length}
+          className="rounded bg-teal-800 px-3 py-1.5 text-sm text-white disabled:opacity-50">Export lot CSV</button>
+      </div>
+      {!group ? <p className="p-4 text-sm text-slate-600">Import a QC export with instrument and control lot columns.</p> : <>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 text-sm">
+          <label className="flex items-center gap-2">Analyte and instrument
+            <select value={group} onChange={(e) => setSelection(e.target.value)} className="rounded border border-slate-300 bg-white p-1.5">
+              {groups.map((id) => <option key={id} value={id}>{JSON.parse(id).join(" · ")}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={includeR4s} onChange={(e) => setIncludeR4s(e.target.checked)} />
+            Include R₄s
+          </label>
+          <button type="button" onClick={() => useValues(false)}
+            className="rounded border border-slate-300 px-2.5 py-1 hover:bg-slate-50">Use last LIS settings</button>
+          <button type="button" onClick={() => useValues(true)}
+            disabled={candidates.some(({ row }) => !(row.sd > 0))}
+            className="rounded border border-slate-300 px-2.5 py-1 hover:bg-slate-50 disabled:opacity-50">Use observed mean and SD</button>
+        </div>
+        {rates ? (
+          <dl className="flex flex-wrap gap-x-12 gap-y-3 border-y border-slate-200 bg-teal-50/60 px-4 py-3">
+            <div><dt className="text-sm text-slate-700">Rejection rules</dt><dd className="font-semibold">{rule}</dd></div>
+            <div><dt className="text-sm text-slate-700">At least one ±2 SD exceedance / event</dt><dd className="font-semibold">{pct(rates.warning)}</dd></div>
+            <div><dt className="text-sm text-slate-700">Estimated false rejection / event</dt><dd className="text-xl font-semibold text-teal-900">{pct(rates.rejection)}</dd></div>
+          </dl>
+        ) : <p className="px-4 pb-3 text-sm text-slate-600">The two-level model needs two selected controls, a measurable sample SD for each lot, and both proposed Infinity settings.</p>}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600"><tr>
+              {["Control", "Control lot", "Results used", "Observed mean", "Observed sample SD", "Last LIS target / SD",
+                "Target for Infinity", "SD for Infinity", "±2 SD warning range"].map((h) => (
+                <th key={h} scope="col" className="whitespace-nowrap px-3 py-2">{h}</th>
+              ))}
+            </tr></thead>
+            <tbody>{candidates.map((item) => {
+              const { key, row, lots, entry, update } = item;
+              const { target, lisSd } = numbers(item);
+              return <tr key={key} className="border-t border-slate-100">
+                <th scope="row" className="whitespace-nowrap px-3 py-2">{row.level}</th>
+                <td className="px-3 py-2"><select aria-label={`${row.level} control lot`} value={row.lot}
+                  onChange={(e) => setLotSelection((prev) => ({ ...prev, [key]: e.target.value }))}
+                  className="rounded border border-slate-300 bg-white p-1">
+                  {lots.map((l) => <option key={l.lot} value={l.lot}>{l.lot}{l.lastDate ? ` · ${lotDate(l.lastDate)}` : ""}</option>)}
+                </select></td>
+                <td className="px-3 py-2">{row.n}</td>
+                <td className="px-3 py-2">{fmt(row.mean, 4)}</td>
+                <td className="px-3 py-2">{fmt(row.sd, 4)}</td>
+                <td className="whitespace-nowrap px-3 py-2">{row.lisTarget ?? "—"} / {row.lisSd ?? "—"}</td>
+                <td className="px-3 py-2"><input type="number" step="any" aria-label={`${row.level} target for Infinity`}
+                  value={entry.target} onChange={(e) => update("target", e.target.value)}
+                  className="w-24 rounded border border-teal-500 px-2 py-1" /></td>
+                <td className="px-3 py-2"><input type="number" step="any" min="0" aria-label={`${row.level} SD for Infinity`}
+                  value={entry.sd} onChange={(e) => update("sd", e.target.value)}
+                  className="w-24 rounded border border-teal-500 px-2 py-1" /></td>
+                <td className="whitespace-nowrap px-3 py-2">{range(target, lisSd)}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <p className="px-4 py-3 text-sm text-slate-600">
+          Observed means and sample SDs use imported results after excluding LIS-rejected rows. The model assumes two independent normally distributed
+          levels per event, using the selected lot observations. 1₂s is a warning. 2₂s checks both levels in one event and a level across consecutive events.
+          R₄s is applied only within one event.
+        </p>
+      </>}
+    </section>
+  );
+}
+
 function OverviewTable({ computed, panels, settings, onOpen }) {
   const th = (t, title) => <th className="py-2 pr-3 text-left text-xs font-medium text-slate-600" title={title}>{t}</th>;
   const td = (t, cls = "") => <td className={`py-1.5 pr-3 font-mono text-xs text-slate-800 ${cls}`}>{t}</td>;
@@ -2267,9 +2403,11 @@ export default function IqcRuleDesigner() {
         const lot = kLot ? String(r[kLot]).trim() || "—" : "—";
         (((tree[a] ??= {})[lv] ??= {})[ins] ??= {})[lot] ??= [];
         tree[a][lv][ins][lot].push(val);
+        const date = kDate ? when(r[kDate]) : 0;
         ((((ser[a] ??= {})[lv] ??= {})[ins] ??= {})[lot] ??= []).push({
-          t: kDate ? when(r[kDate]) || rowIdx : rowIdx, v: val,
+          t: date || rowIdx, dated: !!date, v: val, control: String(r[kL]).trim(),
           r1: kR1 ? String(r[kR1]).trim() : "", target: kTgt ? num(r[kTgt]) : NaN,
+          lisSd: kSd ? num(r[kSd]) : NaN,
         });
         if (kTgt && kSd) {
           const tg = num(r[kTgt]), sdv = num(r[kSd]);
@@ -2605,10 +2743,22 @@ export default function IqcRuleDesigner() {
       </div>
       <div className="mx-auto max-w-7xl px-5 py-6">
 
-        <nav className="mb-6 flex gap-6 border-b border-slate-300">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) importResults(f);
+            e.target.value = "";
+          }}
+        />
+        <nav className="mb-6 flex flex-wrap gap-6 border-b border-slate-300">
           {[
             ["overview", "Overview"],
             ["design", "Rule design"],
+            ["lots", "Control lot targets"],
             ["method", "Method"],
           ].map(([id, label]) => (
             <button
@@ -2626,6 +2776,7 @@ export default function IqcRuleDesigner() {
         </nav>
 
         {tab === "method" && <MethodGuide settings={settings} />}
+        {tab === "lots" && <ControlLotTargets series={series} status={status} onImport={() => fileInput.current?.click()} />}
 
         {(tab === "design" || tab === "overview") && (
           <>
@@ -2642,17 +2793,6 @@ export default function IqcRuleDesigner() {
           </label>
           <div className="ml-auto flex items-center gap-3">
             <span className="font-mono text-xs text-slate-500">{status}</span>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) importResults(f);
-                e.target.value = "";
-              }}
-            />
             <button
               onClick={() => fileInput.current?.click()}
               title="Load a results file (cobas infinity export or columns analyte, level, lot, instrument, result) and set each CV to the pooled within-lot value of the worst instrument"

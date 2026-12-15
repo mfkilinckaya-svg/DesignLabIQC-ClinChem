@@ -56,6 +56,33 @@ test("Fraser 1997 tiers from CVI/CVG", () => {
 });
 
 /* ---------- 3. Sigma, critical error, rules: tool vs Python ---------- */
+test("control-lot summaries keep instruments and lots separate", () => {
+  const rows = C.summarizeControlLots({ Glucose: { L1: {
+    A: { lot1: [{ v: 4, t: 1, dated: true }, { v: 6, t: 2, dated: true, control: "ClinChem 2", target: 5, lisSd: 0.3 }], lot2: [{ v: 9, t: 3 }] },
+    B: { lot1: [{ v: 7, t: 1 }, { v: 7, t: 2 }] },
+  } } });
+  assert.equal(rows.length, 3);
+  const a = rows.find((r) => r.instrument === "A" && r.lot === "lot1");
+  assert.equal(a.mean, 5);
+  assert.equal(a.sd, Math.sqrt(2));
+  assert.equal(a.lisSd, 0.3);
+  assert.equal(a.lastDate, 2);
+  assert.ok(Number.isNaN(rows.find((r) => r.lot === "lot2").sd));
+  assert.equal(rows.find((r) => r.instrument === "B").sd, 0);
+});
+
+test("Infinity lot settings keep 2 SD exceedances separate from Westgard rejection", () => {
+  const level = { mean: 5, sd: 0.2, target: 5, lisSd: 0.2 };
+  const standard = C.lotRuleProbabilities([level, level], false);
+  const withR4s = C.lotRuleProbabilities([level, level], true);
+  assert.ok(Math.abs(standard.warning - 0.08893) < 0.00001);
+  assert.ok(Math.abs(standard.rejection - 0.00827) < 0.0001);
+  assert.ok(Math.abs(withR4s.rejection - 0.00907) < 0.0001);
+  assert.equal(withR4s.warning, standard.warning);
+  assert.ok(C.lotRuleProbabilities([level, { ...level, target: 5.5 }], true).rejection > withR4s.rejection);
+  assert.equal(C.lotRuleProbabilities([level, { ...level, lisSd: 0 }], true), null);
+});
+
 const R = JSON.parse(fs.readFileSync(new URL("../../results/rule_search_results.json", import.meta.url), "utf8"));
 const S = C.DEFAULT_SETTINGS;
 
